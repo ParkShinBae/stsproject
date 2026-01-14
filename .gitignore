@@ -1,0 +1,13 @@
+# 1. 보안 파일 (절대 올리면 안 됨!)
+src/main/resources/db.properties
+src/main/resources/Wallet*
+
+# 2. 빌드 결과물 & 이클립스 설정 파일
+/target/
+/build/
+/bin/
+.settings/
+.classpath
+.project
+.springBeans
+.DS_Store
