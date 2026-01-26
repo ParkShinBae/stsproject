@@ -21,6 +21,28 @@ jobs:
         java-version: '11'
         distribution: 'temurin'
         cache: maven
+        
+    # 3. 지갑 복원 & 설정 파일 생성 (여기가 핵심!)
+    - name: Create Wallet and db.properties
+      run: |
+        # (1) 지갑 폴더 만들기
+        mkdir -p wallet
+        
+        # (2) 시크릿(암호문)을 풀어서 진짜 Wallet.zip 파일로 복원
+        echo "${{ secrets.ORACLE_WALLET_ZIP }}" | base64 -d > wallet/Wallet.zip
+        
+        # (3) 압축 풀기
+        unzip wallet/Wallet.zip -d wallet/
+        
+        # (4) resources 폴더 생성
+        mkdir -p src/main/resources
+        
+        # (5) db.properties 생성
+        # 중요: 서버 내부 경로(/usr/local/tomcat/wallet)를 바라보게 설정
+        echo "jdbc.driver=oracle.jdbc.driver.OracleDriver" > src/main/resources/db.properties
+        echo "jdbc.url=${{ secrets.DB_URL }}?TNS_ADMIN=/usr/local/tomcat/wallet" >> src/main/resources/db.properties
+        echo "jdbc.username=${{ secrets.DB_ID }}" >> src/main/resources/db.properties
+        echo "jdbc.password=${{ secrets.DB_PW }}" >> src/main/resources/db.properties
 
     # 3. Maven으로 빌드 (테스트는 생략)
     # 결과물: target/*.war 파일이 생성됨
