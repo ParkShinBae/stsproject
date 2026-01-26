@@ -1,4 +1,4 @@
-name: Java CI with Maven
+name: Deploy to AWS EC2
 
 on:
   push:
@@ -7,12 +7,14 @@ on:
     branches: [ "main", "master" ]
 
 jobs:
-  build:
+  build-and-deploy:
     runs-on: ubuntu-latest
 
     steps:
+    # 1. 내 코드 가져오기
     - uses: actions/checkout@v3
     
+    # 2. 자바 11 세팅 (JDK 설치)
     - name: Set up JDK 11
       uses: actions/setup-java@v3
       with:
@@ -20,7 +22,48 @@ jobs:
         distribution: 'temurin'
         cache: maven
 
+    # 3. Maven으로 빌드 (테스트는 생략)
+    # 결과물: target/*.war 파일이 생성됨
     - name: Build with Maven
-      # 중요: -DskipTests를 넣어서 DB 연결 없이 빌드만 체크함
-      # (깃허브 서버엔 DB 지갑이 없으니까 테스트는 건너뛰어야 함!)
       run: mvn -B package --file pom.xml -DskipTests
+
+    # ---------------------------------------------------
+    # ▼ 여기부터가 새로 추가되는 "배포(Delivery)" 단계입니다!
+    # ---------------------------------------------------
+
+    # 4. 도커 허브 로그인 (아까 등록한 시크릿 사용)
+    - name: Login to Docker Hub
+      uses: docker/login-action@v2
+      with:
+        username: ${{ secrets.DOCKER_USERNAME }}
+        password: ${{ secrets.DOCKER_PASSWORD }}
+
+    # 5. 도커 이미지 만들고 올리기 (Build & Push)
+    - name: Build and Push Docker Image
+      uses: docker/build-push-action@v4
+      with:
+        context: .
+        push: true
+        # 이미지 이름: 아이디/레포이름:latest
+        tags: ${{ secrets.DOCKER_USERNAME }}/stsproject:latest
+
+    # 6. AWS EC2에 접속해서 실행하기
+    - name: Deploy to EC2
+      uses: appleboy/ssh-action@master
+      with:
+        host: ${{ secrets.EC2_HOST }}
+        username: ${{ secrets.EC2_USER }}
+        key: ${{ secrets.EC2_KEY }}
+        script: |
+          # (1) 기존에 돌고 있던 'stsproject' 컨테이너가 있으면 멈추고 삭제
+          docker stop stsproject || true
+          docker rm stsproject || true
+          
+          # (2) 도커 허브에 방금 올라온 따끈한 새 이미지 가져오기
+          docker pull ${{ secrets.DOCKER_USERNAME }}/stsproject:latest
+          
+          # (3) 새 이미지 실행! (80번 포트로 들어오면 8080번 톰캣으로 연결)
+          docker run -d --name stsproject -p 80:8080 ${{ secrets.DOCKER_USERNAME }}/stsproject:latest
+          
+          # (4) 안 쓰는 옛날 이미지 찌꺼기 청소
+          docker image prune -f
